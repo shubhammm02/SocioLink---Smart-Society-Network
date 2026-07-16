@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Events - SocioLink</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #notificationPanel { transform-origin: top right; transition: opacity 0.15s ease, transform 0.15s ease; }
+        #notificationPanel.show { opacity: 1; transform: scale(1); }
+        .notif-item { display: flex; align-items: flex-start; padding: 14px 20px; gap: 12px; transition: background 0.15s; }
+        .notif-item.unread { background-color: #eff6ff; }
+        .notif-item:hover { background-color: #f1f5f9; }
+        .notif-icon { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        @keyframes bellPulse { 0%{transform:rotate(0)} 20%{transform:rotate(-15deg)} 40%{transform:rotate(15deg)} 60%{transform:rotate(-10deg)} 80%{transform:rotate(10deg)} 100%{transform:rotate(0)} }
+        .notif-bell-pulse { animation: bellPulse 0.4s ease; }
+
+        /* Upload Modal */
+        .upload-dropzone {
+            border: 2px dashed #a78bfa;
+            border-radius: 12px;
+            padding: 32px;
+            text-align: center;
+            cursor: pointer;
+            transition: border-color 0.2s, background 0.2s;
+            position: relative;
+        }
+        .upload-dropzone:hover, .upload-dropzone.dragover {
+            border-color: #7c3aed;
+            background: #f5f3ff;
+        }
+        .upload-dropzone input[type="file"] {
+            position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+        }
+        .upload-progress-bar {
+            height: 6px; border-radius: 3px; background: #e5e7eb; overflow: hidden; margin-top: 8px;
+        }
+        .upload-progress-fill {
+            height: 100%; background: linear-gradient(90deg, #7c3aed, #a78bfa);
+            width: 0%; transition: width 0.3s ease;
+        }
+        .upload-preview-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; margin-top: 12px;
+        }
+        .upload-preview-item {
+            position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden;
+        }
+        .upload-preview-item img, .upload-preview-item video {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+        .upload-preview-item .remove-btn {
+            position: absolute; top: 2px; right: 2px;
+            background: rgba(0,0,0,0.6); color: white; border: none;
+            border-radius: 50%; width: 20px; height: 20px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; font-size: 12px;
+        }
+
+        /* Gallery Modal */
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 10px;
+        }
+        .gallery-item {
+            position: relative; aspect-ratio: 1; border-radius: 10px;
+            overflow: hidden; cursor: pointer; background: #1e1b4b;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .gallery-item:hover { transform: scale(1.03); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+        .gallery-item img, .gallery-item video {
+            width: 100%; height: 100%; object-fit: cover;
+        }
+        .gallery-item .media-type-badge {
+            position: absolute; bottom: 6px; right: 6px;
+            background: rgba(0,0,0,0.6); color: white;
+            border-radius: 6px; padding: 2px 6px; font-size: 10px;
+        }
+        .gallery-item .uploader-badge {
+            position: absolute; bottom: 6px; left: 6px;
+            background: rgba(0,0,0,0.6); color: white;
+            border-radius: 6px; padding: 2px 6px; font-size: 10px;
+            max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        /* Media Lightbox */
+        #mediaLightbox {
+            position: fixed; inset: 0; z-index: 300;
+            background: rgba(0,0,0,0.95);
+            display: none; align-items: center; justify-content: center;
+            flex-direction: column;
+        }
+        #mediaLightbox.open { display: flex; }
+        #mediaLightbox .lb-close {
+            position: absolute; top: 16px; right: 20px;
+            color: white; font-size: 36px; cursor: pointer; line-height: 1;
+            background: none; border: none; opacity: 0.8;
+        }
+        #mediaLightbox .lb-close:hover { opacity: 1; }
+        #mediaLightbox .lb-nav {
+            position: absolute; top: 50%; transform: translateY(-50%);
+            color: white; font-size: 32px; cursor: pointer;
+            background: rgba(255,255,255,0.1); border: none;
+            border-radius: 50%; width: 48px; height: 48px;
+            display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s;
+        }
+        #mediaLightbox .lb-nav:hover { background: rgba(255,255,255,0.25); }
+        #mediaLightbox .lb-prev { left: 16px; }
+        #mediaLightbox .lb-next { right: 16px; }
+        #mediaLightbox .lb-content {
+            max-width: 90vw; max-height: 85vh;
+            display: flex; align-items: center; justify-content: center;
+        }
+        #mediaLightbox .lb-content img {
+            max-width: 90vw; max-height: 85vh;
+            border-radius: 10px; object-fit: contain;
+        }
+        #mediaLightbox .lb-content video {
+            max-width: 90vw; max-height: 85vh; border-radius: 10px;
+        }
+        #mediaLightbox .lb-caption {
+            color: rgba(255,255,255,0.7); font-size: 13px; margin-top: 10px; text-align: center;
+        }
+        #mediaLightbox .lb-counter {
+            position: absolute; top: 20px; left: 20px;
+            color: rgba(255,255,255,0.6); font-size: 13px;
+        }
+        @keyframes fadeInModal {
+            from { opacity: 0; transform: scale(0.96); }
+            to   { opacity: 1; transform: scale(1); }
+        }
+        .modal-animate { animation: fadeInModal 0.2s ease; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <script>
+        (function() { emailjs.init({ publicKey: "k65eoDz0wynQ9obLE" }); })();
+    </script>
+</head>
+<body class="bg-gray-100 min-h-screen">
+
+    <div id="sidebar" class="fixed top-0 left-0 h-full w-64 bg-white shadow-2xl z-[100] transform -translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="bg-gradient-to-r from-blue-500 to-purple-600 px-6 py-6">
+            <h2 class="text-white text-xl font-bold">SocioLink</h2>
+            <p id="sidebarNeighbourhood" class="text-blue-100 text-sm mt-1"></p>
+        </div>
+        <nav class="flex-1 px-4 py-6 space-y-2">
+            <a href="dashboard.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-blue-50 hover:text-blue-600 font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+                Home
+            </a>
+            <a href="issues.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-green-50 hover:text-green-600 font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                Issues
+            </a>
+            <a href="events.html" class="flex items-center gap-3 px-4 py-3 rounded-xl text-purple-600 bg-purple-50 font-semibold">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                Events
+            </a>
+            <a href="dashboard.html?openServices=1" class="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-orange-50 hover:text-orange-600 font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                Find Services
+            </a>
+        </nav>
+        <div class="px-4 pb-6 border-t pt-4">
+            <button id="sidebarLogoutBtn" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 font-medium transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                Logout
+            </button>
+        </div>
+    </div>
+    <div id="sidebarOverlay" class="fixed inset-0 bg-black bg-opacity-40 z-[99] hidden"></div>
+
+    <nav class="bg-white shadow-md sticky top-0 z-50">
+        <div class="px-6 py-4">
+            <div class="flex justify-between items-center">
+                <div class="flex items-center space-x-4">
+                    <button id="hamburgerBtn" class="p-2 text-gray-600 hover:text-blue-600 transition focus:outline-none">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                    </button>
+                    <h1 class="text-2xl font-bold text-blue-600">SocioLink</h1>
+                    <span id="neighbourhoodBadge" class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium"></span>
+                </div>
+                <div class="flex items-center space-x-2 sm:space-x-3">
+                    <div class="relative" id="notificationWrapper">
+                        <button id="notificationBtn" class="relative p-2 text-gray-600 hover:text-blue-600 transition-colors focus:outline-none">
+                            <svg class="w-6 h-6 sm:w-7 sm:h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+                            <span id="notifBadge" class="hidden absolute top-1 right-1 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-white"></span>
+                        </button>
+                        <div id="notificationPanel" class="hidden absolute right-0 mt-2 w-[92vw] sm:w-96 max-w-sm bg-white rounded-2xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
+                            <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gradient-to-r from-blue-500 to-purple-600">
+                                <h4 class="text-white font-bold text-base">Notifications</h4>
+                                <button id="markAllReadBtn" class="text-blue-100 hover:text-white text-xs font-medium transition-colors">Mark all as read</button>
+                            </div>
+                            <div id="notificationList" class="max-h-96 overflow-y-auto divide-y divide-gray-50">
+                                <div class="flex flex-col items-center justify-center py-12 text-gray-400">
+                                    <svg class="w-10 h-10 mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg>
+                                    <p class="text-sm">No notifications yet</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-right hidden sm:block">
+                        <p id="userName" class="font-semibold text-gray-800"></p>
+                        <p class="text-sm text-gray-600"><span id="userPoints" class="font-bold text-green-600">0</span> points</p>
+                    </div>
+                    <button id="navLogoutBtn" title="Logout" class="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="px-3 sm:px-6 py-6 sm:py-8">
+        <div class="bg-gradient-to-r from-purple-500 to-indigo-600 rounded-2xl shadow-lg p-5 sm:p-8 mb-6 sm:mb-8 text-white">
+            <h2 class="text-2xl sm:text-3xl font-bold mb-1">🎉 Community Events</h2>
+            <p class="text-purple-100 text-sm sm:text-base">All events organized by your neighbours</p>
+        </div>
+        <div class="bg-white rounded-xl shadow-md p-4 mb-6 flex gap-3 items-center">
+            <button onclick="filterEvents('upcoming')" id="filter-upcoming" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-purple-600 text-white transition">Upcoming</button>
+            <button onclick="filterEvents('past')" id="filter-past" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-gray-100 text-gray-700 hover:bg-purple-100 transition">Past Events</button>
+            <button onclick="filterEvents('all')" id="filter-all" class="filter-btn px-4 py-1.5 rounded-full text-sm font-medium bg-gray-100 text-gray-700 hover:bg-purple-100 transition">All</button>
+        </div>
+        <div id="eventsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div class="col-span-full text-center py-16 text-gray-400"><p>Loading events...</p></div>
+        </div>
+    </div>
+
+    <!-- Original single-image lightbox (for event cover images) -->
+    <div id="lightbox" class="fixed inset-0 z-[200] bg-black bg-opacity-90 hidden flex items-center justify-center">
+        <button id="closeLightbox" class="absolute top-4 right-4 text-white text-4xl font-bold hover:text-gray-300">&times;</button>
+        <img id="lightboxImg" src="" class="max-w-[90vw] max-h-[90vh] rounded-xl object-contain" alt="Full image">
+    </div>
+
+    <!-- ===== UPLOAD MODAL ===== -->
+    <div id="uploadModal" class="fixed inset-0 z-[250] bg-black bg-opacity-60 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg modal-animate">
+            <div class="bg-gradient-to-r from-purple-500 to-indigo-600 rounded-t-2xl px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-white font-bold text-lg">Upload Event Photos &amp; Videos</h3>
+                    <p class="text-purple-100 text-sm" id="uploadModalEventName"></p>
+                </div>
+                <button onclick="closeUploadModal()" class="text-white text-2xl font-bold hover:text-purple-200 leading-none">&times;</button>
+            </div>
+            <div class="p-6">
+                <div class="upload-dropzone" id="uploadDropzone">
+                    <input type="file" id="uploadFileInput" accept="image/*,video/*" multiple>
+                    <svg class="w-10 h-10 text-purple-400 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    <p class="text-gray-600 font-medium">Click or drag &amp; drop photos / videos</p>
+                    <p class="text-gray-400 text-sm mt-1">Images &amp; videos supported &bull; Multiple files allowed</p>
+                </div>
+                <div id="uploadPreviewGrid" class="upload-preview-grid hidden"></div>
+                <div id="uploadProgressArea" class="hidden mt-3">
+                    <div class="flex justify-between text-sm text-gray-600 mb-1">
+                        <span id="uploadStatusText">Uploading...</span>
+                        <span id="uploadProgressPct">0%</span>
+                    </div>
+                    <div class="upload-progress-bar">
+                        <div class="upload-progress-fill" id="uploadProgressFill"></div>
+                    </div>
+                </div>
+                <div id="uploadErrorMsg" class="text-red-500 text-sm mt-2 hidden"></div>
+                <div class="flex gap-3 mt-5">
+                    <button onclick="closeUploadModal()" class="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-medium hover:bg-gray-50 transition">Cancel</button>
+                    <button onclick="startUpload()" id="uploadSubmitBtn" class="flex-1 py-2.5 rounded-xl bg-purple-600 text-white font-semibold hover:bg-purple-700 transition">Upload</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== GALLERY MODAL ===== -->
+    <div id="galleryModal" class="fixed inset-0 z-[250] bg-black bg-opacity-60 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col modal-animate">
+            <div class="bg-gradient-to-r from-purple-500 to-indigo-600 rounded-t-2xl px-6 py-4 flex items-center justify-between flex-shrink-0">
+                <div>
+                    <h3 class="text-white font-bold text-lg">&#128248; Event Gallery</h3>
+                    <p class="text-purple-100 text-sm" id="galleryModalEventName"></p>
+                </div>
+                <button onclick="closeGalleryModal()" class="text-white text-2xl font-bold hover:text-purple-200 leading-none">&times;</button>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1">
+                <div id="galleryLoading" class="text-center py-12 text-gray-400">
+                    <svg class="w-8 h-8 mx-auto mb-2 animate-spin text-purple-400" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                    </svg>
+                    <p class="text-sm">Loading media...</p>
+                </div>
+                <div id="galleryGrid" class="gallery-grid hidden"></div>
+                <div id="galleryEmpty" class="hidden text-center py-16 text-gray-400">
+                    <svg class="w-14 h-14 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    <p class="font-medium text-gray-500">No photos or videos yet</p>
+                    <p class="text-sm mt-1">Be the first to upload memories from this event!</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MEDIA LIGHTBOX (for gallery zoom) ===== -->
+    <div id="mediaLightbox">
+        <span class="lb-counter" id="lbCounter"></span>
+        <button class="lb-close" onclick="closeMediaLightbox()">&times;</button>
+        <button class="lb-nav lb-prev" id="lbPrev" onclick="lbNavigate(-1)">&#8249;</button>
+        <button class="lb-nav lb-next" id="lbNext" onclick="lbNavigate(1)">&#8250;</button>
+        <div class="lb-content" id="lbContent"></div>
+        <p class="lb-caption" id="lbCaption"></p>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, collection, query, orderBy, onSnapshot, limit, getDocs, writeBatch, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = { apiKey:"AIzaSyDmOkuo9lqfFngf-VTgiUSq4HgKILER3P0", authDomain:"sociolink-a8d61.firebaseapp.com", projectId:"sociolink-a8d61", storageBucket:"sociolink-a8d61.firebasestorage.app", messagingSenderId:"532952210006", appId:"1:532952210006:web:0d7e339e2c9614a301f9f7" };
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        let allEvents = [], currentFilter = 'upcoming', currentUser = null, currentUserData = null;
+        const now = new Date();
+
+        // ---- Cloudinary config (from your project) ----
+        const CLOUDINARY_CLOUD_NAME = 'dj1blwa2a';
+        const CLOUDINARY_UPLOAD_PRESET = 'sociolink_uploads';
+
+        const notifConfig = {
+            post:    { bg:'bg-blue-100',   color:'text-blue-600',   svg:`<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>` },
+            comment: { bg:'bg-purple-100', color:'text-purple-600', svg:`<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>` },
+            issue:   { bg:'bg-green-100',  color:'text-green-600',  svg:`<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>` },
+            event:   { bg:'bg-orange-100', color:'text-orange-600', svg:`<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>` }
+        };
+
+        function timeAgo(date) {
+            if (!date) return 'just now';
+            const s = Math.floor((new Date() - date) / 1000);
+            if (s < 60) return 'just now';
+            if (s < 3600) return `${Math.floor(s/60)}m ago`;
+            if (s < 86400) return `${Math.floor(s/3600)}h ago`;
+            return `${Math.floor(s/86400)}d ago`;
+        }
+
+        function listenToNotifications(uid) {
+            const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"), limit(30));
+            const notifList = document.getElementById('notificationList');
+            const badge = document.getElementById('notifBadge');
+            const bellIcon = document.getElementById('notificationBtn');
+            onSnapshot(q, (snapshot) => {
+                if (snapshot.empty) {
+                    notifList.innerHTML = `<div class="flex flex-col items-center justify-center py-12 text-gray-400"><svg class="w-10 h-10 mb-2 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path></svg><p class="text-sm">No notifications yet</p></div>`;
+                    badge.classList.add('hidden'); return;
+                }
+                let unreadCount = 0; notifList.innerHTML = '';
+                snapshot.forEach((docSnap) => {
+                    const n = docSnap.data();
+                    const isUnread = !n.readBy || !n.readBy.includes(uid);
+                    if (isUnread) unreadCount++;
+                    const cfg = notifConfig[n.type] || notifConfig['post'];
+                    const dateStr = n.createdAt?.toDate ? timeAgo(n.createdAt.toDate()) : 'just now';
+                    const item = document.createElement('div');
+                    item.className = `notif-item ${isUnread ? 'unread' : ''} cursor-pointer`;
+                    item.innerHTML = `<div class="notif-icon ${cfg.bg} ${cfg.color}">${cfg.svg}</div><div class="flex-1 min-w-0"><p class="text-sm text-gray-800 leading-snug">${n.message}</p><p class="text-xs text-gray-400 mt-1">${dateStr}</p></div>${isUnread ? '<span class="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-1"></span>' : ''}`;
+                    item.addEventListener('click', () => {
+                        if (n.type === 'issue') window.location.href = 'issues.html';
+                        else if (n.type === 'event') window.location.href = 'events.html';
+                        else window.location.href = 'dashboard.html';
+                    });
+                    notifList.appendChild(item);
+                });
+                if (unreadCount > 0) {
+                    badge.classList.remove('hidden');
+                    if (document.getElementById('notificationPanel').classList.contains('hidden')) { bellIcon.classList.add('notif-bell-pulse'); setTimeout(() => bellIcon.classList.remove('notif-bell-pulse'), 500); }
+                } else { badge.classList.add('hidden'); }
+            });
+        }
+
+        async function markAllRead() {
+            if (!currentUser) return;
+            const q = query(collection(db, "notifications"), orderBy("createdAt", "desc"), limit(30));
+            const snap = await getDocs(q); const uid = currentUser.uid; const batch = writeBatch(db);
+            snap.forEach(d => { const data = d.data(); if (!data.readBy || !data.readBy.includes(uid)) batch.update(d.ref, { readBy: [...(data.readBy || []), uid] }); });
+            await batch.commit();
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            if (!user) { window.location.href = 'index.html'; return; }
+            currentUser = user;
+            const userDoc = await getDoc(doc(db, "users", user.uid));
+            if (userDoc.exists()) {
+                const d = userDoc.data();
+                currentUserData = d;
+                document.getElementById('userName').textContent = d.name || user.email;
+                document.getElementById('userPoints').textContent = d.points || 0;
+                document.getElementById('neighbourhoodBadge').textContent = d.neighbourhood || 'Community';
+                document.getElementById('sidebarNeighbourhood').textContent = d.neighbourhood || 'Community';
+            }
+            listenToNotifications(user.uid);
+            onSnapshot(query(collection(db, "events"), orderBy("dateTime", "desc")), (snap) => {
+                allEvents = []; snap.forEach(d => allEvents.push({ id: d.id, ...d.data() })); renderEvents();
+            });
+        });
+
+        window.filterEvents = (type) => {
+            currentFilter = type;
+            document.querySelectorAll('.filter-btn').forEach(b => { b.classList.remove('bg-purple-600','text-white'); b.classList.add('bg-gray-100','text-gray-700'); });
+            const map = {upcoming:'filter-upcoming', past:'filter-past', all:'filter-all'};
+            const btn = document.getElementById(map[type]);
+            if (btn) { btn.classList.add('bg-purple-600','text-white'); btn.classList.remove('bg-gray-100','text-gray-700'); }
+            renderEvents();
+        };
+
+        function renderEvents() {
+            const grid = document.getElementById('eventsGrid');
+            let filtered = allEvents;
+            if (currentFilter === 'upcoming') filtered = allEvents.filter(e => e.dateTime?.toDate ? e.dateTime.toDate() >= now : true);
+            if (currentFilter === 'past') filtered = allEvents.filter(e => e.dateTime?.toDate ? e.dateTime.toDate() < now : false);
+            if (filtered.length === 0) { grid.innerHTML = '<div class="col-span-full text-center py-16 text-gray-400"><p>No events found</p></div>'; return; }
+            grid.innerHTML = '';
+            filtered.forEach(event => {
+                const eventDate = event.dateTime?.toDate ? event.dateTime.toDate() : null;
+                const isUpcoming = eventDate ? eventDate >= now : false;
+                const isPast = !isUpcoming;
+                const dateStr = eventDate ? eventDate.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'}) : 'Date TBD';
+                const timeStr = eventDate ? eventDate.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '';
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-lg transition-shadow';
+
+                // Past event footer with Upload + View buttons
+                const pastButtons = isPast ? `
+                    <div class="flex gap-2 pt-3 mt-2 border-t border-gray-100">
+                        <button onclick="openUploadModal('${event.id}', '${(event.name||'').replace(/'/g,"\\'")}') " 
+                            class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-purple-50 text-purple-700 text-xs font-semibold hover:bg-purple-100 transition border border-purple-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                            Upload
+                        </button>
+                        <button onclick="openGalleryModal('${event.id}', '${(event.name||'').replace(/'/g,"\\'")}') "
+                            class="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition border border-indigo-200">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                            View Photos
+                        </button>
+                    </div>` : '';
+
+                card.innerHTML = `${event.imageUrl ? `<div class="relative h-48 bg-gray-100 cursor-pointer" onclick="openLightbox('${event.imageUrl}')"><img src="${event.imageUrl}" class="w-full h-full object-cover" alt="Event photo"><span class="absolute top-3 left-3 ${isUpcoming?'bg-green-500':'bg-gray-500'} text-white text-xs px-2 py-1 rounded-full font-semibold">${isUpcoming?'Upcoming':'Past'}</span></div>` : `<div class="h-24 bg-gradient-to-r from-purple-100 to-indigo-100 flex items-center justify-center relative"><svg class="w-10 h-10 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg><span class="absolute top-3 left-3 ${isUpcoming?'bg-green-500':'bg-gray-500'} text-white text-xs px-2 py-1 rounded-full font-semibold">${isUpcoming?'Upcoming':'Past'}</span></div>`}
+                <div class="p-5">
+                    <h3 class="font-bold text-gray-800 text-lg mb-2">${event.name||'Unnamed Event'}</h3>
+                    ${event.description ? `<p class="text-gray-600 text-sm mb-3 leading-relaxed">${event.description}</p>` : ''}
+                    <p class="text-xs text-gray-500 mb-1">📅 ${dateStr}${timeStr?' at '+timeStr:''}</p>
+                    ${event.location ? `<p class="text-xs text-gray-500 mb-3">📍 ${event.location}</p>` : ''}
+                    <div class="flex items-center gap-2 pt-3 border-t border-gray-100">
+                        <div class="w-7 h-7 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-bold">${(event.organizerName||'U').charAt(0).toUpperCase()}</div>
+                        <span class="text-xs text-gray-600 font-medium">${event.organizerName||'Anonymous'}</span>
+                    </div>
+                    ${pastButtons}
+                </div>`;
+                grid.appendChild(card);
+            });
+        }
+
+        // ======================================================
+        // UPLOAD MODAL LOGIC
+        // ======================================================
+        let uploadTargetEventId = null;
+        let uploadTargetEventName = null;
+        let selectedFiles = [];
+
+        window.openUploadModal = (eventId, eventName) => {
+            uploadTargetEventId = eventId;
+            uploadTargetEventName = eventName;
+            selectedFiles = [];
+            document.getElementById('uploadModalEventName').textContent = eventName;
+            document.getElementById('uploadPreviewGrid').innerHTML = '';
+            document.getElementById('uploadPreviewGrid').classList.add('hidden');
+            document.getElementById('uploadProgressArea').classList.add('hidden');
+            document.getElementById('uploadErrorMsg').classList.add('hidden');
+            document.getElementById('uploadFileInput').value = '';
+            document.getElementById('uploadSubmitBtn').disabled = false;
+            document.getElementById('uploadSubmitBtn').textContent = 'Upload';
+            const modal = document.getElementById('uploadModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closeUploadModal = () => {
+            document.getElementById('uploadModal').classList.add('hidden');
+            document.getElementById('uploadModal').classList.remove('flex');
+        };
+
+        document.getElementById('uploadFileInput').addEventListener('change', (e) => {
+            selectedFiles = Array.from(e.target.files);
+            renderUploadPreviews();
+        });
+
+        // Drag and drop
+        const dropzone = document.getElementById('uploadDropzone');
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault(); dropzone.classList.remove('dragover');
+            selectedFiles = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
+            renderUploadPreviews();
+        });
+
+        function renderUploadPreviews() {
+            const grid = document.getElementById('uploadPreviewGrid');
+            if (!selectedFiles.length) { grid.classList.add('hidden'); return; }
+            grid.innerHTML = '';
+            grid.classList.remove('hidden');
+            selectedFiles.forEach((file, i) => {
+                const item = document.createElement('div');
+                item.className = 'upload-preview-item';
+                const isVideo = file.type.startsWith('video/');
+                const url = URL.createObjectURL(file);
+                item.innerHTML = isVideo
+                    ? `<video src="${url}" class="w-full h-full object-cover"></video><button class="remove-btn" onclick="removeFile(${i})">✕</button>`
+                    : `<img src="${url}" class="w-full h-full object-cover" alt="preview"><button class="remove-btn" onclick="removeFile(${i})">✕</button>`;
+                grid.appendChild(item);
+            });
+        }
+
+        window.removeFile = (idx) => {
+            selectedFiles.splice(idx, 1);
+            renderUploadPreviews();
+        };
+
+        window.startUpload = async () => {
+            if (!selectedFiles.length) {
+                showUploadError('Please select at least one file.');
+                return;
+            }
+            const btn = document.getElementById('uploadSubmitBtn');
+            const progressArea = document.getElementById('uploadProgressArea');
+            const fill = document.getElementById('uploadProgressFill');
+            const pct = document.getElementById('uploadProgressPct');
+            const statusText = document.getElementById('uploadStatusText');
+            btn.disabled = true; btn.textContent = 'Uploading...';
+            progressArea.classList.remove('hidden');
+            document.getElementById('uploadErrorMsg').classList.add('hidden');
+
+            const uploadedMedia = [];
+            for (let i = 0; i < selectedFiles.length; i++) {
+                const file = selectedFiles[i];
+                const progress = Math.round(((i) / selectedFiles.length) * 100);
+                fill.style.width = progress + '%';
+                pct.textContent = progress + '%';
+                statusText.textContent = `Uploading ${i+1} of ${selectedFiles.length}...`;
+                try {
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+                    formData.append('folder', `sociolink/events/${uploadTargetEventId}`);
+                    const resourceType = file.type.startsWith('video/') ? 'video' : 'image';
+                    const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`, {
+                        method: 'POST', body: formData
+                    });
+                    if (!res.ok) throw new Error('Cloudinary upload failed');
+                    const data = await res.json();
+                    uploadedMedia.push({
+                        url: data.secure_url,
+                        publicId: data.public_id,
+                        resourceType: resourceType,
+                        uploadedBy: currentUser.uid,
+                        uploaderName: currentUserData?.name || currentUser.email,
+                        uploadedAt: new Date().toISOString(),
+                        fileName: file.name
+                    });
+                } catch (err) {
+                    showUploadError(`Failed to upload "${file.name}". Check your Cloudinary upload preset.`);
+                    btn.disabled = false; btn.textContent = 'Upload';
+                    return;
+                }
+            }
+
+            // Save all media refs to Firestore under events/{eventId}/media
+            try {
+                for (const media of uploadedMedia) {
+                    await addDoc(collection(db, "events", uploadTargetEventId, "media"), media);
+                }
+                fill.style.width = '100%'; pct.textContent = '100%';
+                statusText.textContent = 'Done!';
+
+                // 🔔 Send notification to all neighbours
+                const uploaderName = currentUserData?.name || currentUser.email;
+                const photoCount = uploadedMedia.filter(m => m.resourceType === 'image').length;
+                const videoCount = uploadedMedia.filter(m => m.resourceType === 'video').length;
+                let mediaDesc = '';
+                if (photoCount > 0 && videoCount > 0) mediaDesc = `${photoCount} photo(s) & ${videoCount} video(s)`;
+                else if (photoCount > 0) mediaDesc = `${photoCount} photo(s)`;
+                else mediaDesc = `${videoCount} video(s)`;
+                await addGlobalNotification(
+                    'event',
+                    `📸 ${uploaderName} uploaded ${mediaDesc} from the event: "${uploadTargetEventName}"`,
+                    uploaderName
+                );
+
+                setTimeout(() => {
+                    closeUploadModal();
+                    alert(`✅ ${uploadedMedia.length} file(s) uploaded successfully!`);
+                }, 600);
+            } catch (err) {
+                showUploadError('Failed to save media references. Please try again.');
+                btn.disabled = false; btn.textContent = 'Upload';
+            }
+        };
+
+        // ─── NOTIFICATION HELPER ───
+        async function addGlobalNotification(type, message, actorName) {
+            try {
+                await addDoc(collection(db, "notifications"), {
+                    type: type,
+                    message: message,
+                    actorName: actorName,
+                    createdAt: serverTimestamp(),
+                    readBy: []
+                });
+
+                // Send email to all users
+                const neighbourhood = currentUserData?.neighbourhood || "Community";
+                const usersSnap = await getDocs(collection(db, "users"));
+                const emailPromises = [];
+                usersSnap.forEach((userDoc) => {
+                    const userData = userDoc.data();
+                    if (userData.email && userData.uid !== currentUser?.uid) {
+                        emailPromises.push(
+                            emailjs.send("sociolink_service", "template_79u3vlh", {
+                                to_email: userData.email,
+                                type: type,
+                                message: message,
+                                actor_name: actorName,
+                                neighbourhood: neighbourhood,
+                                link: "https://sociolink-yadav.netlify.app/events.html"
+                            })
+                        );
+                    }
+                });
+                await Promise.allSettled(emailPromises);
+            } catch (e) {
+                console.error("Error in notification:", e);
+            }
+        }
+
+        function showUploadError(msg) {
+            const el = document.getElementById('uploadErrorMsg');
+            el.textContent = msg; el.classList.remove('hidden');
+        }
+
+        // Close upload modal on backdrop click
+        document.getElementById('uploadModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('uploadModal')) closeUploadModal();
+        });
+
+        // ======================================================
+        // GALLERY MODAL + LIGHTBOX LOGIC
+        // ======================================================
+        let galleryMedia = [];
+        let lbCurrentIndex = 0;
+
+        window.openGalleryModal = async (eventId, eventName) => {
+            document.getElementById('galleryModalEventName').textContent = eventName;
+            document.getElementById('galleryGrid').classList.add('hidden');
+            document.getElementById('galleryEmpty').classList.add('hidden');
+            document.getElementById('galleryLoading').classList.remove('hidden');
+            const modal = document.getElementById('galleryModal');
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+
+            // Fetch media from Firestore
+            try {
+                const mediaSnap = await getDocs(query(collection(db, "events", eventId, "media"), orderBy("uploadedAt", "desc")));
+                galleryMedia = [];
+                mediaSnap.forEach(d => galleryMedia.push({ id: d.id, ...d.data() }));
+                document.getElementById('galleryLoading').classList.add('hidden');
+                if (!galleryMedia.length) {
+                    document.getElementById('galleryEmpty').classList.remove('hidden'); return;
+                }
+                renderGallery();
+            } catch(err) {
+                document.getElementById('galleryLoading').classList.add('hidden');
+                document.getElementById('galleryEmpty').classList.remove('hidden');
+            }
+        };
+
+        window.closeGalleryModal = () => {
+            document.getElementById('galleryModal').classList.add('hidden');
+            document.getElementById('galleryModal').classList.remove('flex');
+        };
+
+        document.getElementById('galleryModal').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('galleryModal')) closeGalleryModal();
+        });
+
+        function renderGallery() {
+            const grid = document.getElementById('galleryGrid');
+            grid.innerHTML = '';
+            galleryMedia.forEach((media, index) => {
+                const item = document.createElement('div');
+                item.className = 'gallery-item';
+                item.onclick = () => openMediaLightbox(index);
+                const isVideo = media.resourceType === 'video';
+                item.innerHTML = isVideo
+                    ? `<video src="${media.url}" class="w-full h-full object-cover" muted></video>
+                       <span class="media-type-badge">🎬 Video</span>
+                       <span class="uploader-badge">${media.uploaderName || 'Unknown'}</span>`
+                    : `<img src="${media.url}" alt="Event photo" loading="lazy">
+                       <span class="uploader-badge">${media.uploaderName || 'Unknown'}</span>`;
+                grid.appendChild(item);
+            });
+            grid.classList.remove('hidden');
+        }
+
+        function openMediaLightbox(index) {
+            lbCurrentIndex = index;
+            renderLightboxItem();
+            document.getElementById('mediaLightbox').classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        window.closeMediaLightbox = () => {
+            document.getElementById('mediaLightbox').classList.remove('open');
+            document.body.style.overflow = '';
+            // Stop any videos
+            document.querySelectorAll('#lbContent video').forEach(v => v.pause());
+        };
+
+        function renderLightboxItem() {
+            const media = galleryMedia[lbCurrentIndex];
+            const content = document.getElementById('lbContent');
+            const caption = document.getElementById('lbCaption');
+            const counter = document.getElementById('lbCounter');
+            document.querySelectorAll('#lbContent video').forEach(v => v.pause());
+            counter.textContent = `${lbCurrentIndex + 1} / ${galleryMedia.length}`;
+            caption.textContent = `Uploaded by ${media.uploaderName || 'Unknown'}`;
+            if (media.resourceType === 'video') {
+                content.innerHTML = `<video src="${media.url}" controls autoplay class="max-w-[90vw] max-h-[85vh] rounded-xl"></video>`;
+            } else {
+                content.innerHTML = `<img src="${media.url}" class="max-w-[90vw] max-h-[85vh] rounded-xl object-contain" alt="Event photo">`;
+            }
+            document.getElementById('lbPrev').style.display = lbCurrentIndex === 0 ? 'none' : 'flex';
+            document.getElementById('lbNext').style.display = lbCurrentIndex === galleryMedia.length - 1 ? 'none' : 'flex';
+        }
+
+        window.lbNavigate = (dir) => {
+            const newIdx = lbCurrentIndex + dir;
+            if (newIdx < 0 || newIdx >= galleryMedia.length) return;
+            lbCurrentIndex = newIdx;
+            renderLightboxItem();
+        };
+
+        // Keyboard navigation
+        document.addEventListener('keydown', (e) => {
+            const lb = document.getElementById('mediaLightbox');
+            if (!lb.classList.contains('open')) return;
+            if (e.key === 'ArrowLeft') lbNavigate(-1);
+            if (e.key === 'ArrowRight') lbNavigate(1);
+            if (e.key === 'Escape') closeMediaLightbox();
+        });
+
+        // Click outside to close media lightbox
+        document.getElementById('mediaLightbox').addEventListener('click', (e) => {
+            if (e.target === document.getElementById('mediaLightbox')) closeMediaLightbox();
+        });
+
+        // ======================================================
+        // ORIGINAL LIGHTBOX (cover images)
+        // ======================================================
+        window.openLightbox = (url) => { document.getElementById('lightboxImg').src = url; document.getElementById('lightbox').classList.remove('hidden'); };
+        document.getElementById('closeLightbox').addEventListener('click', () => document.getElementById('lightbox').classList.add('hidden'));
+        document.getElementById('lightbox').addEventListener('click', (e) => { if (e.target === document.getElementById('lightbox')) document.getElementById('lightbox').classList.add('hidden'); });
+
+        // ======================================================
+        // NAV / SIDEBAR
+        // ======================================================
+        document.getElementById('navLogoutBtn').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
+        document.getElementById('sidebarLogoutBtn').addEventListener('click', async () => { await signOut(auth); window.location.href = 'index.html'; });
+
+        document.getElementById('notificationBtn').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const panel = document.getElementById('notificationPanel');
+            const isHidden = panel.classList.contains('hidden');
+            if (isHidden) { panel.classList.remove('hidden'); panel.classList.add('show'); await markAllRead(); }
+            else { panel.classList.add('hidden'); panel.classList.remove('show'); }
+        });
+        document.getElementById('markAllReadBtn').addEventListener('click', markAllRead);
+        document.addEventListener('click', (e) => {
+            if (!document.getElementById('notificationWrapper').contains(e.target)) {
+                document.getElementById('notificationPanel').classList.add('hidden');
+                document.getElementById('notificationPanel').classList.remove('show');
+            }
+        });
+
+        const sidebar = document.getElementById('sidebar');
+        const sidebarOverlay = document.getElementById('sidebarOverlay');
+        document.getElementById('hamburgerBtn').addEventListener('click', () => { sidebar.classList.toggle('-translate-x-full'); sidebarOverlay.classList.toggle('hidden'); });
+        sidebarOverlay.addEventListener('click', () => { sidebar.classList.add('-translate-x-full'); sidebarOverlay.classList.add('hidden'); });
+
+        // end of script
+    </script>
+</body>
+</html>
